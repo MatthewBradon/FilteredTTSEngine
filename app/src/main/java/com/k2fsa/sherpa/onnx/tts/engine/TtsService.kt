@@ -149,12 +149,14 @@ class TtsService : TextToSpeechService() {
         }
 
         Log.i(TAG, "processed text: $processedText")
-        tts.generateWithCallback(
-            text = processedText,
-            sid = TtsEngine.speakerId,
-            speed = TtsEngine.speed,
-            callback = ttsCallback,
-        )
+        synchronized(TtsEngine) {
+            tts.generateWithCallback(
+                text = processedText,
+                sid = TtsEngine.speakerId,
+                speed = TtsEngine.speed,
+                callback = ttsCallback,
+            )
+        }
 
         callback.done()
     }

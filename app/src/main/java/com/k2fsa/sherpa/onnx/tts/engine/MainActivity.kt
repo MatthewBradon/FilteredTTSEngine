@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
                         TopAppBar(title = { Text("Next-gen Kaldi: TTS Engine") })
                     }) {
                         Box(modifier = Modifier.padding(it)) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                                 // --- Pronunciation Dictionary UI ---
                                 val dict = TtsEngine.getPronunciationDictionary()
                                 val coroutineScope = rememberCoroutineScope()
@@ -108,11 +109,17 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 Text("Pronunciation Dictionary", style = MaterialTheme.typography.titleMedium)
-                                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(vertical = 8.dp)
+                                ) {
                                     if (dictEntries.isEmpty()) {
                                         Text("No entries yet.")
                                     } else {
-                                        dictEntries.forEachIndexed { idx, (key, value) ->
+                                            dictEntries.forEach { (key, value) ->
                                             var editValue by remember(key) { mutableStateOf(value) }
                                             var editing by remember(key) { mutableStateOf(false) }
                                             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -132,6 +139,12 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 } else {
                                                     Text(value, modifier = Modifier.weight(1f))
+                                                    Button(
+                                                        onClick = { speakDictionaryEntry(key) },
+                                                        modifier = Modifier.padding(start = 4.dp)
+                                                    ) {
+                                                        Text("Speak")
+                                                    }
                                                     Button(onClick = { editing = true }, modifier = Modifier.padding(start = 4.dp)) {
                                                         Text("Edit")
                                                     }
@@ -291,12 +304,14 @@ class MainActivity : ComponentActivity() {
                                                     val processedText = TtsEngine.processTextWithDictionary(testText)
 
                                                     val audio =
-                                                        TtsEngine.tts!!.generateWithCallback(
-                                                            text = processedText,
-                                                            sid = TtsEngine.speakerId,
-                                                            speed = TtsEngine.speed,
-                                                            callback = ::callback,
-                                                        )
+                                                        synchronized(TtsEngine) {
+                                                            TtsEngine.tts!!.generateWithCallback(
+                                                                text = processedText,
+                                                                sid = TtsEngine.speakerId,
+                                                                speed = TtsEngine.speed,
+                                                                callback = ::callback,
+                                                            )
+                                                        }
 
                                                     val elapsed =
                                                         startTime.elapsedNow().inWholeMilliseconds.toFloat() / 1000;
@@ -396,6 +411,26 @@ class MainActivity : ComponentActivity() {
         track.flush()
 
         stopMediaPlayer()
+    }
+
+    private fun speakDictionaryEntry(word: String) {
+        stopped = true
+        track.pause()
+        track.flush()
+        stopped = false
+        track.play()
+
+        CoroutineScope(Dispatchers.IO).launch {
+            val processedText = TtsEngine.processTextWithDictionary(word)
+            synchronized(TtsEngine) {
+                TtsEngine.tts!!.generateWithCallback(
+                    text = processedText,
+                    sid = TtsEngine.speakerId,
+                    speed = TtsEngine.speed,
+                    callback = ::callback,
+                )
+            }
+        }
     }
 
     // this function is called from C++
